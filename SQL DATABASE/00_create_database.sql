@@ -1,0 +1,103 @@
+﻿/* =====================================================================
+   00_create_database.sql   |  Owner: Member 1
+   Contains : Database, login, user and database settings
+   Run after: none (run first)
+   Order    : 00 -> 01 -> 02 -> 03 -> 04 -> 05 -> 06
+   ===================================================================== */
+USE [master]
+GO
+/* Re-running this script? Uncomment the next 3 lines to wipe the old database first.
+-- ALTER DATABASE [AIFreelancingDB] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+-- DROP DATABASE [AIFreelancingDB];
+-- GO
+*/
+/* ---------------------------------------------------------------
+   Login used by the Node backend (DB_USER / DB_PASSWORD in backend/.env).
+   >>> Replace CHANGE_ME_app_user_password with the SAME value as DB_PASSWORD <<<
+   --------------------------------------------------------------- */
+IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = N'app_user')
+    CREATE LOGIN [app_user] WITH PASSWORD = N'CHANGE_ME_app_user_password', CHECK_POLICY = OFF;
+GO
+/****** Object:  Database [AIFreelancingDB]    Script Date: 12/3/2026 6:27:24 PM ******/
+CREATE DATABASE [AIFreelancingDB]
+GO
+IF (1 = FULLTEXTSERVICEPROPERTY('IsFullTextInstalled'))
+begin
+EXEC [AIFreelancingDB].[dbo].[sp_fulltext_database] @action = 'enable'
+end
+GO
+ALTER DATABASE [AIFreelancingDB] SET ANSI_NULL_DEFAULT OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET ANSI_NULLS OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET ANSI_PADDING OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET ANSI_WARNINGS OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET ARITHABORT OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET AUTO_CLOSE OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET AUTO_SHRINK OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET AUTO_UPDATE_STATISTICS ON 
+GO
+ALTER DATABASE [AIFreelancingDB] SET CURSOR_CLOSE_ON_COMMIT OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET CURSOR_DEFAULT  GLOBAL 
+GO
+ALTER DATABASE [AIFreelancingDB] SET CONCAT_NULL_YIELDS_NULL OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET NUMERIC_ROUNDABORT OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET QUOTED_IDENTIFIER OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET RECURSIVE_TRIGGERS OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET  DISABLE_BROKER 
+GO
+ALTER DATABASE [AIFreelancingDB] SET AUTO_UPDATE_STATISTICS_ASYNC OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET DATE_CORRELATION_OPTIMIZATION OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET TRUSTWORTHY OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET ALLOW_SNAPSHOT_ISOLATION OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET PARAMETERIZATION SIMPLE 
+GO
+ALTER DATABASE [AIFreelancingDB] SET READ_COMMITTED_SNAPSHOT OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET HONOR_BROKER_PRIORITY OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET RECOVERY SIMPLE 
+GO
+ALTER DATABASE [AIFreelancingDB] SET  MULTI_USER 
+GO
+ALTER DATABASE [AIFreelancingDB] SET PAGE_VERIFY CHECKSUM  
+GO
+ALTER DATABASE [AIFreelancingDB] SET DB_CHAINING OFF 
+GO
+ALTER DATABASE [AIFreelancingDB] SET FILESTREAM( NON_TRANSACTED_ACCESS = OFF ) 
+GO
+ALTER DATABASE [AIFreelancingDB] SET TARGET_RECOVERY_TIME = 60 SECONDS 
+GO
+ALTER DATABASE [AIFreelancingDB] SET DELAYED_DURABILITY = DISABLED 
+GO
+ALTER DATABASE [AIFreelancingDB] SET QUERY_STORE = ON
+GO
+ALTER DATABASE [AIFreelancingDB] SET QUERY_STORE (OPERATION_MODE = READ_WRITE, CLEANUP_POLICY = (STALE_QUERY_THRESHOLD_DAYS = 30), DATA_FLUSH_INTERVAL_SECONDS = 900, INTERVAL_LENGTH_MINUTES = 60, MAX_STORAGE_SIZE_MB = 1000, QUERY_CAPTURE_MODE = AUTO, SIZE_BASED_CLEANUP_MODE = AUTO, MAX_PLANS_PER_QUERY = 200, WAIT_STATS_CAPTURE_MODE = ON)
+GO
+USE [AIFreelancingDB]
+GO
+/****** Object:  User [app_user]    Script Date: 12/3/2026 6:27:24 PM ******/
+CREATE USER [app_user] FOR LOGIN [app_user] WITH DEFAULT_SCHEMA=[dbo]
+GO
+ALTER ROLE [db_datareader] ADD MEMBER [app_user]
+GO
+ALTER ROLE [db_datawriter] ADD MEMBER [app_user]
+GO
+USE [master]
+GO
+ALTER DATABASE [AIFreelancingDB] SET  READ_WRITE 
+GO
