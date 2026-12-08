@@ -1,0 +1,14 @@
+# Copy this file to ".env" and fill in your own values.
+DB_USER=app_user
+DB_PASSWORD=DemoPword@1234
+DB_SERVER=localhost
+DB_NAME=AIFreelancingDB
+DB_PORT=1433
+JWT_SECRET=nsbmgreenuniversitytown
+PORT=5000
+
+# Not used by the current code (payments are simulated) - only needed if you add PayHere later
+PAYHERE_MERCHANT_ID=YOUR_SANDBOX_MERCHANT_ID
+PAYHERE_MERCHANT_SECRET=YOUR_SANDBOX_MERCHANT_SECRET
+PAYHERE_BASE_URL=https://sandbox.payhere.lk/pay/checkout
+PAYHERE_NOTIFY_URL=https://YOUR-PUBLIC-BACKEND-URL/api/payhere/notify
