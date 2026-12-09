@@ -1,0 +1,196 @@
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #0b1020;
+  color: white;
+}
+
+.home {
+  min-height: 100vh;
+}
+
+.navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 25px 8%;
+}
+
+.logo {
+  font-size: 25px;
+  font-weight: bold;
+  color: #8b5cf6;
+}
+
+.nav-links {
+  display: flex;
+  gap: 30px;
+}
+
+.nav-links a {
+  color: #cbd5e1;
+  text-decoration: none;
+}
+
+.nav-links a:hover {
+  color: white;
+}
+
+
+.hero {
+  min-height: 65vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.hero h1 {
+  font-size: clamp(32px, 4vw, 46px);
+  max-width: 750px;
+  line-height: 1.25;
+  margin-bottom: 20px;
+}
+
+
+.hero h1 span {
+  color: #8b5cf6;
+}
+
+.hero p {
+  color: #aab4c8;
+  font-size: 18px;
+  max-width: 600px;
+  line-height: 1.7;
+  margin-bottom: 30px;
+}
+
+.hero button {
+  background: #8b5cf6;
+  color: white;
+  border: none;
+  padding: 15px 30px;
+  border-radius: 8px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.hero button:hover {
+  background: #7c3aed;
+}
+
+.projects {
+  padding: 70px 8%;
+  text-align: center;
+}
+
+.projects h2 {
+  font-size: 35px;
+  margin-bottom: 12px;
+}
+
+.projects > p {
+  color: #aab4c8;
+  margin-bottom: 40px;
+}
+
+.project-container {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 25px;
+}
+
+.project-card {
+  background: #151d32;
+  padding: 30px;
+  border: 1px solid #29334d;
+  border-radius: 12px;
+  text-align: left;
+  transition: 0.3s;
+}
+
+.project-card:hover {
+  transform: translateY(-6px);
+  border-color: #8b5cf6;
+}
+
+.project-card h3 {
+  margin-bottom: 15px;
+}
+
+.project-card p {
+  color: #aab4c8;
+  line-height: 1.6;
+  margin-bottom: 20px;
+}
+
+.project-card span {
+  color: #a78bfa;
+  font-size: 14px;
+}
+
+.nav-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.login-btn {
+  background: transparent;
+  color: white;
+  border: 1px solid #8b5cf6;
+  padding: 10px 20px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.register-btn {
+  background: #8b5cf6;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.login-btn:hover {
+  background: #8b5cf6;
+}
+
+.register-btn:hover {
+  background: #7c3aed;
+}
+
+
+.footer {
+  background: transparent;
+  border-top: none;
+  padding: 20px;
+  text-align: center;
+  margin-top: 0;
+}
+
+.footer h3 {
+  color: #8b5cf6;
+  font-size: 20px;
+  margin-bottom: 8px;
+}
+
+.footer p {
+  color: #94a3b8;
+  margin: 6px 0;
+  font-size: 13px;
+}
+.login-card label {
+  display: block;
+  text-align: left;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
