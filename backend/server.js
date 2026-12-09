@@ -2598,6 +2598,596 @@ app.get('/api/freelancer-dashboard/:freelancerID', async (req, res) => {
     }
 })
 
+// Get Payments by Freelancer ID API
+app.get('/api/payments/:freelancerID', async (req, res) => {
+    try {
+        const freelancerID = Number(req.params.freelancerID)
+
+        if (!Number.isInteger(freelancerID) || freelancerID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Freelancer ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('FreelancerID', sql.Int, freelancerID)
+
+        const result = await request.query(`
+            SELECT
+                P.PaymentID,
+                P.AssignmentID,
+                PR.ProjectTitle,
+                P.Amount,
+                P.PaymentDate,
+                P.PaymentStatus
+            FROM Payment P
+            INNER JOIN Assignment A
+                ON P.AssignmentID = A.AssignmentID
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            WHERE A.FreelancerID = @FreelancerID
+            ORDER BY P.PaymentID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Freelancer Payments Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load freelancer payments'
+        })
+    }
+})
+
+// Get Payments by Client ID API
+app.get('/api/client-payments/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
+
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                P.PaymentID,
+                P.AssignmentID,
+                PR.ProjectTitle,
+                P.Amount,
+                P.PaymentDate,
+                P.PaymentStatus
+            FROM Payment P
+            INNER JOIN Assignment A
+                ON P.AssignmentID = A.AssignmentID
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            WHERE PR.ClientID = @ClientID
+            ORDER BY P.PaymentID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Client Payments Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load client payments'
+        })
+    }
+})
+
+// Create Payment API
+// Creates one PENDING payment using the accepted proposal amount
+app.post('/api/payments', async (req, res) => {
+    try {
+        const assignmentID = Number(req.body.assignmentID)
+        const clientID = Number(req.body.clientID)
+
+        if (
+            !Number.isInteger(assignmentID) ||
+            assignmentID <= 0 ||
+            !Number.isInteger(clientID) ||
+            clientID <= 0
+        ) {
+            return res.status(400).json({
+                message: 'Valid Assignment ID and Client ID are required'
+            })
+        }
+
+        // Check assignment, client ownership, accepted proposal and existing payment
+        const checkRequest = new sql.Request()
+
+        checkRequest.input('AssignmentID', sql.Int, assignmentID)
+        checkRequest.input('ClientID', sql.Int, clientID)
+
+        const checkResult = await checkRequest.query(`
+            SELECT
+                A.AssignmentID,
+                A.Status AS AssignmentStatus,
+                PR.ClientID,
+                P.PaymentID,
+                AP.ProposedAmount
+            FROM Assignment A
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            OUTER APPLY (
+                SELECT TOP 1 ProposedAmount
+                FROM Proposal
+                WHERE ProjectID = A.ProjectID
+                  AND FreelancerID = A.FreelancerID
+                  AND UPPER(Status) = 'ACCEPTED'
+                ORDER BY ProposalID DESC
+            ) AP
+            LEFT JOIN Payment P
+                ON A.AssignmentID = P.AssignmentID
+            WHERE A.AssignmentID = @AssignmentID
+              AND PR.ClientID = @ClientID
+        `)
+
+        if (checkResult.recordset.length === 0) {
+            return res.status(404).json({
+                message: 'Assignment not found for this client'
+            })
+        }
+
+        const assignment = checkResult.recordset[0]
+
+        if (String(assignment.AssignmentStatus).toUpperCase() !== 'COMPLETED') {
+            return res.status(400).json({
+                message: 'Assignment must be completed before payment'
+            })
+        }
+
+        if (assignment.ProposedAmount === null) {
+            return res.status(400).json({
+                message: 'Accepted proposal not found'
+            })
+        }
+
+        if (assignment.PaymentID !== null) {
+            return res.status(409).json({
+                message: 'A payment already exists for this assignment'
+            })
+        }
+
+        const amount = Number(assignment.ProposedAmount)
+
+        // Insert payment without OUTPUT because Payment has a trigger
+        const insertRequest = new sql.Request()
+
+        insertRequest.input('AssignmentID', sql.Int, assignmentID)
+        insertRequest.input('Amount', sql.Decimal(10, 2), amount)
+
+        await insertRequest.query(`
+            INSERT INTO Payment
+            (
+                AssignmentID,
+                Amount,
+                PaymentDate,
+                PaymentStatus
+            )
+            VALUES
+            (
+                @AssignmentID,
+                @Amount,
+                CAST(GETDATE() AS DATE),
+                'PENDING'
+            )
+        `)
+
+        // Get newly created payment
+        const selectRequest = new sql.Request()
+
+        selectRequest.input('AssignmentID', sql.Int, assignmentID)
+
+        const paymentResult = await selectRequest.query(`
+            SELECT
+                PaymentID,
+                AssignmentID,
+                Amount,
+                PaymentDate,
+                PaymentStatus
+            FROM Payment
+            WHERE AssignmentID = @AssignmentID
+        `)
+
+        return res.status(201).json({
+            message: 'Payment created successfully',
+            payment: paymentResult.recordset[0]
+        })
+
+    } catch (error) {
+        // Unique index prevents duplicate payments
+        if (error.number === 2601 || error.number === 2627) {
+            return res.status(409).json({
+                message: 'A payment already exists for this assignment'
+            })
+        }
+
+        console.log('Create Payment Error:', error.message)
+
+        return res.status(500).json({
+            message: 'Failed to create payment'
+        })
+    }
+})
+
+
+ 
+// Payment Simulation API
+// Simulates SUCCESS, FAILED and CANCELLED payment outcomes
+app.put('/api/payments/:paymentID/simulate', async (req, res) => {
+    try {
+        const paymentID = Number(req.params.paymentID)
+        const outcome = String(req.body.outcome || '').toUpperCase()
+
+        if (!Number.isInteger(paymentID) || paymentID <= 0) {
+            return res.status(400).json({
+                message: 'Valid Payment ID is required'
+            })
+        }
+
+        if (!['SUCCESS', 'FAILED', 'CANCELLED'].includes(outcome)) {
+            return res.status(400).json({
+                message: 'Outcome must be SUCCESS, FAILED or CANCELLED'
+            })
+        }
+
+        // Check payment
+        const checkRequest = new sql.Request()
+        checkRequest.input('PaymentID', sql.Int, paymentID)
+
+        const checkResult = await checkRequest.query(`
+            SELECT PaymentID, PaymentStatus
+            FROM Payment
+            WHERE PaymentID = @PaymentID
+        `)
+
+        if (checkResult.recordset.length === 0) {
+            return res.status(404).json({
+                message: 'Payment not found'
+            })
+        }
+
+        const payment = checkResult.recordset[0]
+
+        if (String(payment.PaymentStatus).toUpperCase() !== 'PENDING') {
+            return res.status(409).json({
+                message: 'Only PENDING payments can be simulated',
+                currentStatus: payment.PaymentStatus
+            })
+        }
+
+        // Cancel keeps the payment as PENDING
+        if (outcome === 'CANCELLED') {
+            return res.status(200).json({
+                message: 'Payment cancelled. No payment status was changed.',
+                paymentStatus: 'PENDING'
+            })
+        }
+
+        const newStatus = outcome === 'SUCCESS' ? 'PAID' : 'FAILED'
+
+        // Update payment status
+        const updateRequest = new sql.Request()
+        updateRequest.input('PaymentID', sql.Int, paymentID)
+        updateRequest.input('PaymentStatus', sql.VarChar(50), newStatus)
+
+        await updateRequest.query(`
+            UPDATE Payment
+            SET PaymentStatus = @PaymentStatus
+            WHERE PaymentID = @PaymentID
+              AND PaymentStatus = 'PENDING'
+        `)
+
+        // Get updated payment
+        const resultRequest = new sql.Request()
+        resultRequest.input('PaymentID', sql.Int, paymentID)
+
+        const result = await resultRequest.query(`
+            SELECT
+                PaymentID,
+                AssignmentID,
+                Amount,
+                PaymentDate,
+                PaymentStatus
+            FROM Payment
+            WHERE PaymentID = @PaymentID
+        `)
+
+        return res.status(200).json({
+            message: outcome === 'SUCCESS'
+                ? 'Payment successful (simulation)'
+                : 'Payment failed (simulation)',
+            payment: result.recordset[0]
+        })
+
+    } catch (error) {
+        console.log('Payment Simulation Error:', error.message)
+
+        return res.status(500).json({
+            message: 'Payment simulation failed'
+        })
+    }
+})
+
+
+// Get Reviews by Freelancer ID API
+app.get('/api/reviews/:freelancerID', async (req, res) => {
+    try {
+        const freelancerID = Number(req.params.freelancerID)
+
+        if (!Number.isInteger(freelancerID) || freelancerID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Freelancer ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('FreelancerID', sql.Int, freelancerID)
+
+        const result = await request.query(`
+            SELECT
+                R.ReviewID,
+                R.AssignmentID,
+                R.ReviewerType,
+                R.Rating,
+                R.Comment,
+                R.ReviewDate,
+                PR.ProjectTitle
+            FROM Review R
+            INNER JOIN Assignment A
+                ON R.AssignmentID = A.AssignmentID
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            WHERE A.FreelancerID = @FreelancerID
+            ORDER BY R.ReviewID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Reviews Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load reviews'
+        })
+    }
+})
+
+
+
+
+// Get Reviews by Client ID API
+app.get('/api/client-reviews/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
+
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                R.ReviewID,
+                R.AssignmentID,
+                R.ReviewerType,
+                R.Rating,
+                R.Comment,
+                R.ReviewDate,
+                PR.ProjectTitle
+            FROM Review R
+            INNER JOIN Assignment A
+                ON R.AssignmentID = A.AssignmentID
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            WHERE PR.ClientID = @ClientID
+            ORDER BY R.ReviewID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Client Reviews Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load client reviews'
+        })
+    }
+})
+
+// Add Review API
+app.post('/api/reviews', async (req, res) => {
+    try {
+        const { assignmentID, clientID, rating, comment } = req.body
+
+        if (
+            !Number.isInteger(Number(assignmentID)) ||
+            !Number.isInteger(Number(clientID)) ||
+            !Number.isInteger(Number(rating)) ||
+            Number(rating) < 1 ||
+            Number(rating) > 5
+        ) {
+            return res.status(400).json({
+                message: 'Invalid review details'
+            })
+        }
+
+        const request = new sql.Request()
+
+        request.input('AssignmentID', sql.Int, Number(assignmentID))
+        request.input('ClientID', sql.Int, Number(clientID))
+        request.input('Rating', sql.Int, Number(rating))
+        request.input('Comment', sql.VarChar(500), comment || null)
+
+        const result = await request.query(`
+            IF NOT EXISTS (
+                SELECT 1
+                FROM Assignment A
+                INNER JOIN Project P ON A.ProjectID = P.ProjectID
+                WHERE A.AssignmentID = @AssignmentID
+                AND P.ClientID = @ClientID
+                AND A.Status = 'COMPLETED'
+            )
+            BEGIN
+                SELECT 'NOT_ALLOWED' AS Result
+            END
+            ELSE IF EXISTS (
+                SELECT 1
+                FROM Review
+                WHERE AssignmentID = @AssignmentID
+                AND ReviewerType = 'CLIENT'
+            )
+            BEGIN
+                SELECT 'ALREADY_REVIEWED' AS Result
+            END
+            ELSE
+            BEGIN
+                INSERT INTO Review
+                (AssignmentID, ReviewerType, Rating, Comment, ReviewDate)
+                VALUES
+                (@AssignmentID, 'CLIENT', @Rating, @Comment, CAST(GETDATE() AS DATE))
+
+                SELECT 'SUCCESS' AS Result
+            END
+        `)
+
+        const status = result.recordset[0].Result
+
+        if (status === 'NOT_ALLOWED') {
+            return res.status(403).json({
+                message: 'You cannot review this assignment'
+            })
+        }
+
+        if (status === 'ALREADY_REVIEWED') {
+            return res.status(409).json({
+                message: 'This assignment has already been reviewed'
+            })
+        }
+
+        res.status(201).json({
+            message: 'Review added successfully'
+        })
+
+    } catch (error) {
+        console.log('Add Review Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to add review'
+        })
+    }
+})
+
+// Get Completed Assignments by Client ID
+app.get('/api/client-completed-assignments/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
+
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                A.AssignmentID,
+                A.ProjectID,
+                A.FreelancerID,
+                P.ProjectTitle,
+                A.Status
+            FROM Assignment A
+            INNER JOIN Project P ON A.ProjectID = P.ProjectID
+            WHERE P.ClientID = @ClientID
+            AND A.Status = 'COMPLETED'
+            ORDER BY A.AssignmentID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Client Assignments Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load completed assignments'
+        })
+    }
+})
+
+// Get User Notifications
+app.get('/api/notifications/:userID/:userType', async (req, res) => {
+    try {
+        const { userID, userType } = req.params
+
+        const request = new sql.Request()
+
+        request.input('UserID', sql.Int, Number(userID))
+        request.input('UserType', sql.VarChar(20), userType.toUpperCase())
+
+        const result = await request.query(`
+            SELECT *
+            FROM Notification
+            WHERE UserID = @UserID
+            AND UserType = @UserType
+            ORDER BY CreatedAt DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Notification Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load notifications'
+        })
+    }
+})
+
+// Mark Notification as Read
+app.put('/api/notifications/:notificationID/read', async (req, res) => {
+    try {
+        const notificationID = Number(req.params.notificationID)
+
+        if (!Number.isInteger(notificationID) || notificationID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Notification ID'
+            })
+        }
+
+        const request = new sql.Request()
+
+        request.input(
+            'NotificationID',
+            sql.Int,
+            notificationID
+        )
+
+        await request.query(`
+            UPDATE Notification
+            SET IsRead = 1
+            WHERE NotificationID = @NotificationID
+        `)
+
+        res.json({
+            message: 'Notification marked as read'
+        })
+
+    } catch (error) {
+        console.log('Mark Notification Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to update notification'
+        })
+    }
+})
+
 
 // Global Error Handler (upload errors, invalid JSON, anything uncaught)
 app.use((err, req, res, next) => {
