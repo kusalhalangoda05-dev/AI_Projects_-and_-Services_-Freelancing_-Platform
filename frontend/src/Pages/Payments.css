@@ -1,0 +1,153 @@
+
+.payments-page {
+  padding: 40px 6%;
+  min-height: 100vh;
+  background: #0b1020;
+  color: white;
+}
+
+.payments-page h1 {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+
+.payments-page > p {
+  color: #aab4c8;
+  margin-bottom: 30px;
+}
+
+.payments-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 22px;
+}
+
+.payment-card {
+  background: #151d32;
+  border: 1px solid #29334d;
+  border-radius: 12px;
+  padding: 25px;
+  transition: 0.3s;
+}
+
+.payment-card:hover {
+  transform: translateY(-5px);
+  border-color: #8b5cf6;
+}
+
+.payment-card h3 {
+  color: #8b5cf6;
+  margin-bottom: 20px;
+  font-size: 20px;
+}
+
+.payment-card p {
+  color: #cbd5e1;
+  margin-bottom: 12px;
+}
+
+.payment-status {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 7px 13px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.payment-status.paid {
+  background: #164e36;
+  color: #86efac;
+}
+
+.payment-status.pending {
+  background: #51401c;
+  color: #fcd34d;
+}
+
+.payment-status.failed {
+  background: #581c2c;
+  color: #fda4af;
+}
+
+/* Payment Simulation Buttons */
+
+.checkout-details {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checkout-details h4 {
+  color: #e2e8f0;
+  margin-bottom: 5px;
+  font-size: 16px;
+}
+
+/* Common Button Style */
+
+.checkout-details button {
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  transition: 0.3s;
+}
+
+.checkout-details button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Success Button */
+
+.pay-now-btn {
+  background: #16a34a;
+}
+
+.pay-now-btn:hover:not(:disabled) {
+  background: #15803d;
+}
+
+/* Failed Button */
+
+.pay-failed-btn {
+  background: #dc2626;
+}
+
+.pay-failed-btn:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+/* Cancel Button */
+
+.pay-cancel-btn {
+  background: #475569;
+}
+
+.pay-cancel-btn:hover:not(:disabled) {
+  background: #334155;
+}
+
+/* Responsive Design */
+
+@media (max-width: 900px) {
+  .payments-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .payments-page {
+    padding: 25px 5%;
+  }
+
+  .payments-grid {
+    grid-template-columns: 1fr;
+  }
+}

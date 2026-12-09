@@ -1,0 +1,11 @@
+.payment-success-page {
+    max-width: 600px;
+    margin: 60px auto;
+    padding: 30px;
+    text-align: center;
+}
+
+.payment-success-page a {
+    display: inline-block;
+    margin-top: 20px;
+}
