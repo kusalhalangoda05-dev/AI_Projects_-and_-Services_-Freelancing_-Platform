@@ -1,0 +1,207 @@
+
+.activity-page {
+    padding: 30px;
+    min-height: 100vh;
+    background: #f5f6fa;
+}
+
+.activity-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.activity-header h1 {
+    font-size: 28px;
+    color: #222;
+    margin-bottom: 8px;
+}
+
+.activity-header p {
+    color: #777;
+}
+
+.activity-back-btn {
+    padding: 11px 20px;
+    background: #222;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.activity-back-btn:hover {
+    background: #444;
+}
+
+.activity-summary {
+    background: white;
+    padding: 22px;
+    border-radius: 10px;
+    margin-bottom: 25px;
+    width: 220px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.activity-summary h3 {
+    color: #777;
+    font-size: 15px;
+    margin-bottom: 10px;
+}
+
+.activity-summary h2 {
+    font-size: 30px;
+    color: #222;
+}
+
+.activity-table-container {
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+    overflow-x: auto;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.activity-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 750px;
+}
+
+.activity-table th,
+.activity-table td {
+    padding: 15px;
+    text-align: left;
+    border-bottom: 1px solid #eee;
+}
+
+.activity-table th {
+    background: #f8f9fc;
+    color: #444;
+    font-size: 14px;
+}
+
+.activity-table td {
+    color: #555;
+    font-size: 14px;
+}
+
+.activity-action {
+    background: #e8efff;
+    color: #3156a3;
+    padding: 6px 10px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.activity-error {
+    color: red;
+    padding: 15px;
+}
+
+@media (max-width: 768px) {
+    .activity-page {
+        padding: 15px;
+    }
+
+    .activity-header {
+        align-items: flex-start;
+        gap: 15px;
+        flex-direction: column;
+    }
+}
+
+/* Activity Search and Filter */
+
+.activity-controls {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.activity-controls input {
+    flex: 1;
+    min-width: 250px;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    outline: none;
+    font-size: 14px;
+}
+
+.activity-controls input:focus {
+    border-color: #3156a3;
+}
+
+.activity-controls select {
+    min-width: 180px;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: white;
+    outline: none;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.activity-controls button {
+    padding: 12px 22px;
+    background: #333;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.activity-controls button:hover {
+    background: #555;
+}
+
+@media (max-width: 600px) {
+    .activity-controls {
+        flex-direction: column;
+    }
+
+    .activity-controls input,
+    .activity-controls select,
+    .activity-controls button {
+        width: 100%;
+    }
+}
+
+/* Date Range Filter */
+
+.activity-controls input[type="date"] {
+    min-width: 160px;
+    padding: 12px 15px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: white;
+    color: #444;
+    font-size: 14px;
+    cursor: pointer;
+    outline: none;
+}
+
+.activity-controls input[type="date"]:focus {
+    border-color: #3156a3;
+}
+
+.activity-controls input[type="date"]:hover {
+    border-color: #3156a3;
+}
+
+.activity-controls button {
+    transition: background 0.2s ease;
+}
+
+@media (max-width: 600px) {
+    .activity-controls input[type="date"] {
+        width: 100%;
+    }
+}
