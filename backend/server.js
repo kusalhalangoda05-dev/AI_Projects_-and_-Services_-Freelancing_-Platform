@@ -2071,7 +2071,532 @@ app.get('/api/freelancers/:freelancerID/completed-projects', async (req, res) =>
         })
     }
 })
+// Client Dashboard Statistics API
+app.get('/api/client-dashboard/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
 
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                COUNT(DISTINCT P.ProjectID) AS TotalProjects,
+
+                COUNT(DISTINCT CASE
+                   WHEN UPPER(A.Status) = 'IN_PROGRESS'
+                   THEN P.ProjectID
+                END) AS ActiveProjects,
+
+                 COUNT(DISTINCT CASE
+                     WHEN UPPER(A.Status) = 'COMPLETED'
+                     THEN P.ProjectID
+                     END) AS CompletedProjects
+
+            FROM Project P
+            LEFT JOIN Assignment A
+                  ON P.ProjectID = A.ProjectID
+            WHERE P.ClientID = @ClientID;
+
+            SELECT
+                COUNT(*) AS ReceivedProposals
+            FROM Proposal P
+            INNER JOIN Project PR
+                ON P.ProjectID = PR.ProjectID
+            WHERE PR.ClientID = @ClientID;
+        `)
+
+        res.json({
+            totalProjects: result.recordsets[0][0].TotalProjects || 0,
+            activeProjects: result.recordsets[0][0].ActiveProjects || 0,
+            completedProjects: result.recordsets[0][0].CompletedProjects || 0,
+            receivedProposals: result.recordsets[1][0].ReceivedProposals || 0
+        })
+
+    } catch (error) {
+        console.log(error.message)
+        res.status(500).json({
+            message: 'Failed to load client dashboard statistics'
+        })
+    }
+})
+
+// Get Assignments by Freelancer ID API
+app.get('/api/assignments/:freelancerID', async (req, res) => {
+    try {
+        const freelancerID = Number(req.params.freelancerID)
+
+        if (!Number.isInteger(freelancerID) || freelancerID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Freelancer ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('FreelancerID', sql.Int, freelancerID)
+
+        const result = await request.query(`
+            SELECT
+                A.AssignmentID,
+                A.ProjectID,
+                A.FreelancerID,
+                PR.ProjectTitle,
+                PR.Description,
+                PR.Budget,
+                PR.Deadline,
+                A.AssignedDate,
+                A.Status
+            FROM Assignment A
+            INNER JOIN Project PR
+                ON A.ProjectID = PR.ProjectID
+            WHERE A.FreelancerID = @FreelancerID
+            ORDER BY A.AssignmentID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Assignments Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load assignments'
+        })
+    }
+})
+
+// Submit Assignment Work API - Advanced Version
+app.post('/api/assignments/:assignmentID/submit', async (req, res) => {
+    try {
+        const assignmentID = Number(req.params.assignmentID)
+
+        const {
+            freelancerID,
+            submissionLink,
+            deliveryMessage,
+            deliveryTitle,
+            completedFeatures,
+            technologiesUsed,
+            additionalNotes
+        } = req.body
+
+        // Validate required fields
+        if (
+            !Number.isInteger(assignmentID) ||
+            assignmentID <= 0 ||
+            !Number.isInteger(Number(freelancerID)) ||
+            Number(freelancerID) <= 0 ||
+            !submissionLink?.trim() ||
+            !deliveryTitle?.trim() ||
+            !completedFeatures?.trim() ||
+            !technologiesUsed?.trim()
+        ) {
+            return res.status(400).json({
+                message: 'Please complete all required fields'
+            })
+        }
+
+        // Validate project URL
+        let projectURL
+
+        try {
+            projectURL = new URL(submissionLink.trim())
+
+            if (!['http:', 'https:'].includes(projectURL.protocol)) {
+                throw new Error('Invalid URL protocol')
+            }
+        } catch {
+            return res.status(400).json({
+                message: 'Please enter a valid project URL'
+            })
+        }
+
+        const request = new sql.Request()
+
+        request.input('AssignmentID', sql.Int, assignmentID)
+        request.input('FreelancerID', sql.Int, Number(freelancerID))
+        request.input('SubmissionLink', sql.VarChar(500), projectURL.toString())
+        request.input('DeliveryMessage', sql.VarChar(1000), deliveryMessage?.trim() || null)
+        request.input('DeliveryTitle', sql.NVarChar(200), deliveryTitle.trim())
+        request.input('CompletedFeatures', sql.NVarChar(sql.MAX), completedFeatures.trim())
+        request.input('TechnologiesUsed', sql.NVarChar(500), technologiesUsed.trim())
+        request.input('AdditionalNotes', sql.NVarChar(1000), additionalNotes?.trim() || null)
+
+        const result = await request.query(`
+            IF NOT EXISTS (
+                SELECT 1
+                FROM Assignment
+                WHERE AssignmentID = @AssignmentID
+                AND FreelancerID = @FreelancerID
+                AND UPPER(Status) = 'IN_PROGRESS'
+            )
+            BEGIN
+                SELECT 'NOT_ALLOWED' AS Result
+            END
+
+            ELSE IF EXISTS (
+                SELECT 1
+                FROM AssignmentSubmission
+                WHERE AssignmentID = @AssignmentID
+                AND UPPER(SubmissionStatus) = 'SUBMITTED'
+            )
+            BEGIN
+                SELECT 'ALREADY_SUBMITTED' AS Result
+            END
+
+            ELSE
+            BEGIN
+                INSERT INTO AssignmentSubmission
+                (
+                    AssignmentID,
+                    SubmissionLink,
+                    DeliveryMessage,
+                    DeliveryTitle,
+                    CompletedFeatures,
+                    TechnologiesUsed,
+                    AdditionalNotes,
+                    SubmissionStatus
+                )
+                VALUES
+                (
+                    @AssignmentID,
+                    @SubmissionLink,
+                    @DeliveryMessage,
+                    @DeliveryTitle,
+                    @CompletedFeatures,
+                    @TechnologiesUsed,
+                    @AdditionalNotes,
+                    'SUBMITTED'
+                )
+
+                SELECT 'SUCCESS' AS Result
+            END
+        `)
+
+        const status = result.recordset[0].Result
+
+        if (status === 'NOT_ALLOWED') {
+            return res.status(403).json({
+                message: 'Assignment cannot be submitted'
+            })
+        }
+
+        if (status === 'ALREADY_SUBMITTED') {
+            return res.status(409).json({
+                message: 'This assignment has already been submitted'
+            })
+        }
+
+        res.status(201).json({
+            message: 'Project delivery submitted successfully!'
+        })
+
+    } catch (error) {
+        console.log('Submit Assignment Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to submit project delivery'
+        })
+    }
+})
+// Get Project Deliveries for Client
+app.get('/api/client-assignment-submissions/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
+
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                S.SubmissionID,
+                S.AssignmentID,
+                S.SubmissionLink,
+                S.DeliveryTitle,
+                S.CompletedFeatures,
+                S.TechnologiesUsed,
+                S.DeliveryMessage,
+                S.AdditionalNotes,
+                S.SubmittedDate,
+                S.SubmissionStatus,
+                A.Status AS AssignmentStatus,
+                P.ProjectID,
+                P.ProjectTitle,
+                P.Description,
+                F.FreelancerID,
+                F.FullName AS FreelancerName
+            FROM AssignmentSubmission S
+            INNER JOIN Assignment A
+                ON S.AssignmentID = A.AssignmentID
+            INNER JOIN Project P
+                ON A.ProjectID = P.ProjectID
+            INNER JOIN Freelancer F
+                ON A.FreelancerID = F.FreelancerID
+            WHERE P.ClientID = @ClientID
+            ORDER BY S.SubmittedDate DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Client Submissions Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to load project deliveries'
+        })
+    }
+})
+
+
+
+// Client Review Project Delivery API
+app.put('/api/assignment-submissions/:submissionID/review', async (req, res) => {
+    const transaction = new sql.Transaction()
+
+    try {
+        const submissionID = Number(req.params.submissionID)
+        const { clientID, status, clientFeedback } = req.body
+
+        if (
+            !Number.isInteger(submissionID) ||
+            submissionID <= 0 ||
+            !Number.isInteger(Number(clientID)) ||
+            Number(clientID) <= 0
+        ) {
+            return res.status(400).json({
+                message: 'Invalid submission or client ID'
+            })
+        }
+
+        if (!['APPROVED', 'REVISION_REQUESTED'].includes(status)) {
+            return res.status(400).json({
+                message: 'Invalid review status'
+            })
+        }
+
+        if (
+            status === 'REVISION_REQUESTED' &&
+            !clientFeedback?.trim()
+        ) {
+            return res.status(400).json({
+                message: 'Please provide revision feedback'
+            })
+        }
+
+        await transaction.begin()
+
+        const request = new sql.Request(transaction)
+
+        request.input('SubmissionID', sql.Int, submissionID)
+        request.input('ClientID', sql.Int, Number(clientID))
+
+        const result = await request.query(`
+            SELECT
+                S.AssignmentID,
+                A.FreelancerID,
+                AP.ProposedAmount
+            FROM AssignmentSubmission S
+            INNER JOIN Assignment A
+                ON S.AssignmentID = A.AssignmentID
+            INNER JOIN Project P
+                ON A.ProjectID = P.ProjectID
+            OUTER APPLY (
+                SELECT TOP 1 ProposedAmount
+                FROM Proposal
+                WHERE ProjectID = A.ProjectID
+                  AND FreelancerID = A.FreelancerID
+                  AND UPPER(Status) = 'ACCEPTED'
+                ORDER BY ProposalID DESC
+            ) AP
+            WHERE S.SubmissionID = @SubmissionID
+              AND P.ClientID = @ClientID
+              AND UPPER(S.SubmissionStatus) = 'SUBMITTED'
+        `)
+
+        if (result.recordset.length === 0) {
+            await transaction.rollback()
+
+            return res.status(404).json({
+                message: 'Submission not found or already reviewed'
+            })
+        }
+
+        const assignmentID = result.recordset[0].AssignmentID
+        const freelancerID = result.recordset[0].FreelancerID
+        const proposedAmount = result.recordset[0].ProposedAmount
+
+        if (status === 'APPROVED' && proposedAmount == null) {
+            await transaction.rollback()
+
+            return res.status(400).json({
+                message: 'Accepted proposal amount not found'
+            })
+        }
+
+        const updateRequest = new sql.Request(transaction)
+
+        updateRequest.input('SubmissionID', sql.Int, submissionID)
+        updateRequest.input('AssignmentID', sql.Int, assignmentID)
+        updateRequest.input('Status', sql.VarChar(30), status)
+        updateRequest.input(
+            'ClientFeedback',
+            sql.NVarChar(1000),
+            clientFeedback?.trim() || null
+        )
+
+        await updateRequest.query(`
+            UPDATE AssignmentSubmission
+            SET
+                SubmissionStatus = @Status,
+                ClientFeedback = @ClientFeedback
+            WHERE SubmissionID = @SubmissionID
+
+            IF @Status = 'APPROVED'
+            BEGIN
+                UPDATE Assignment
+                SET Status = 'COMPLETED'
+                WHERE AssignmentID = @AssignmentID
+            END
+        `)
+
+        // Automatically create pending payment after approval
+        if (status === 'APPROVED') {
+            const paymentRequest = new sql.Request(transaction)
+
+            paymentRequest.input('AssignmentID', sql.Int, assignmentID)
+            paymentRequest.input(
+                'Amount',
+                sql.Decimal(10, 2),
+                proposedAmount
+            )
+
+            await paymentRequest.query(`
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM Payment
+                    WHERE AssignmentID = @AssignmentID
+                )
+                BEGIN
+                    INSERT INTO Payment
+                        (AssignmentID, Amount, PaymentDate, PaymentStatus)
+                    VALUES
+                        (@AssignmentID, @Amount, CAST(GETDATE() AS DATE), 'PENDING')
+                END
+            `)
+        }
+
+        const notificationRequest = new sql.Request(transaction)
+
+        notificationRequest.input('FreelancerID', sql.Int, freelancerID)
+        notificationRequest.input(
+            'Title',
+            sql.VarChar(200),
+            status === 'APPROVED'
+                ? 'Project Delivery Approved'
+                : 'Revision Requested'
+        )
+        notificationRequest.input(
+            'Message',
+            sql.VarChar(1000),
+            status === 'APPROVED'
+                ? 'Your project delivery has been approved by the client.'
+                : `The client requested revisions: ${clientFeedback.trim()}`
+        )
+
+        await notificationRequest.query(`
+            INSERT INTO Notification
+                (UserID, UserType, Title, Message)
+            VALUES
+                (@FreelancerID, 'Freelancer', @Title, @Message)
+        `)
+
+        await transaction.commit()
+
+        res.json({
+            message: status === 'APPROVED'
+                ? 'Project approved and payment created successfully!'
+                : 'Revision request sent successfully!'
+        })
+
+    } catch (error) {
+        if (transaction._aborted !== true) {
+            try {
+                await transaction.rollback()
+            } catch (rollbackError) {
+                console.log('Rollback Error:', rollbackError.message)
+            }
+        }
+
+        console.log('Review Submission Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to review project delivery'
+        })
+    }
+})
+
+
+// Freelancer Dashboard Statistics API
+app.get('/api/freelancer-dashboard/:freelancerID', async (req, res) => {
+    try {
+        const freelancerID = Number(req.params.freelancerID)
+
+        if (!Number.isInteger(freelancerID) || freelancerID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Freelancer ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('FreelancerID', sql.Int, freelancerID)
+
+        const result = await request.query(`
+            SELECT
+                COUNT(*) AS TotalProposals,
+                SUM(CASE
+                    WHEN UPPER(Status) = 'PENDING'
+                    THEN 1 ELSE 0
+                END) AS PendingProposals
+            FROM Proposal
+            WHERE FreelancerID = @FreelancerID;
+
+            SELECT
+                COUNT(*) AS ActiveAssignments
+            FROM Assignment
+            WHERE FreelancerID = @FreelancerID
+            AND UPPER(Status) = 'IN_PROGRESS';
+
+            SELECT
+                COUNT(*) AS CompletedAssignments
+            FROM Assignment
+            WHERE FreelancerID = @FreelancerID
+            AND UPPER(Status) = 'COMPLETED';
+        `)
+
+        res.json({
+            totalProposals: result.recordsets[0][0].TotalProposals || 0,
+            pendingProposals: result.recordsets[0][0].PendingProposals || 0,
+            activeAssignments: result.recordsets[1][0].ActiveAssignments || 0,
+            completedAssignments: result.recordsets[2][0].CompletedAssignments || 0
+        })
+
+    } catch (error) {
+        console.log('Freelancer Dashboard Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load freelancer dashboard statistics'
+        })
+    }
+})
 
 
 // Global Error Handler (upload errors, invalid JSON, anything uncaught)
