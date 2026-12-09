@@ -19,6 +19,7 @@ export default function Dashboard() {
           <Link to="/assignments">Assignments</Link>
           <Link to="/payments">Payments</Link>
           <Link to="/reviews">Reviews</Link>
+          <Link to="/admin-login">Admin Login</Link>
         </nav>
       </aside>
 

@@ -20,6 +20,7 @@ function  Home() {
 
          <div className="nav-buttons">
               <button className="login-btn"onClick={() => navigate('/login')}>Login</button>
+              <button className="login-btn" onClick={() => navigate('/admin-login')}>Admin</button>
               <button className="register-btn" onClick={() => navigate('/register')}>Register</button>
          </div>
 
