@@ -1,0 +1,269 @@
+
+/* Freelancer Services - Dark Dashboard Theme */
+
+* {
+    box-sizing: border-box;
+}
+
+.freelancer-services-page {
+    min-height: 100vh;
+    background: #0b1120;
+    color: #f8fafc;
+    font-family: Arial, sans-serif;
+    padding: 40px;
+}
+
+.freelancer-services-container {
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+/* Header */
+
+.freelancer-services-header {
+    margin-bottom: 30px;
+}
+
+.freelancer-services-header h1 {
+    color: #f8fafc;
+    font-size: 28px;
+    margin-bottom: 10px;
+}
+
+.freelancer-services-header p {
+    color: #94a3b8;
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.services-label {
+    display: inline-block;
+    color: #818cf8;
+    background: rgba(129, 140, 248, 0.12);
+    padding: 7px 13px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    margin-bottom: 15px;
+}
+
+/* Summary */
+
+.services-summary {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.services-summary div {
+    background: #172033;
+    border: 1px solid #273449;
+    border-radius: 12px;
+    padding: 20px 28px;
+    min-width: 180px;
+}
+
+.services-summary h3 {
+    color: #818cf8;
+    font-size: 27px;
+    margin-bottom: 8px;
+}
+
+.services-summary p {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+/* Services Grid */
+
+.freelancer-services-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+}
+
+/* Service Card */
+
+.freelancer-service-card {
+    display: flex;
+    flex-direction: column;
+    min-height: 205px;
+    padding: 23px;
+    background: #172033;
+    border: 1px solid #273449;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.freelancer-service-card:hover {
+    border-color: #6366f1;
+    transform: translateY(-3px);
+    background: #1c2940;
+}
+
+.freelancer-service-card.selected {
+    border: 1px solid #818cf8;
+    background: #202744;
+    box-shadow: 0 0 15px rgba(99, 102, 241, 0.12);
+}
+
+.service-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+}
+
+.service-number {
+    background: rgba(129, 140, 248, 0.15);
+    color: #a5b4fc;
+    padding: 8px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.service-card-top input {
+    width: 18px;
+    height: 18px;
+    accent-color: #818cf8;
+    cursor: pointer;
+}
+
+.freelancer-service-details h3 {
+    color: #f1f5f9;
+    font-size: 17px;
+    margin-bottom: 10px;
+}
+
+.freelancer-service-details p {
+    color: #94a3b8;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.service-select-text {
+    display: inline-block;
+    color: #818cf8;
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: auto;
+    padding-top: 18px;
+}
+
+/* Save Section */
+
+.services-save-section {
+    margin-top: 35px;
+    padding: 25px;
+    background: #172033;
+    border: 1px solid #273449;
+    border-radius: 12px;
+    text-align: center;
+}
+
+.services-save-section > p {
+    color: #94a3b8;
+    margin-bottom: 17px;
+    font-size: 14px;
+}
+
+.freelancer-services-save {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed);
+    color: white;
+    border: none;
+    padding: 13px 30px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.25s ease;
+}
+
+.freelancer-services-save:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.3);
+}
+
+.freelancer-services-save:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Messages */
+
+.freelancer-services-message {
+    margin-top: 18px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.freelancer-services-message.success {
+    color: #4ade80;
+}
+
+.freelancer-services-message.error {
+    color: #f87171;
+}
+
+/* Loading */
+
+.services-loading {
+    min-height: 100vh;
+    background: #0b1120;
+    color: #94a3b8;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+}
+
+.services-spinner {
+    width: 35px;
+    height: 35px;
+    border: 4px solid #273449;
+    border-top-color: #818cf8;
+    border-radius: 50%;
+    animation: servicesSpin 0.8s linear infinite;
+}
+
+@keyframes servicesSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Responsive */
+
+@media (max-width: 900px) {
+    .freelancer-services-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 600px) {
+    .freelancer-services-page {
+        padding: 25px 16px;
+    }
+
+    .freelancer-services-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .services-summary {
+        gap: 10px;
+    }
+
+    .services-summary div {
+        min-width: 0;
+        flex: 1;
+        padding: 16px;
+    }
+
+    .freelancer-services-header h1 {
+        font-size: 24px;
+    }
+}
