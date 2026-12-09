@@ -936,6 +936,197 @@ app.get(
     }
 );
 
+// Home Route
+app.get('/', (req, res) => {
+    res.send('AI Freelance Backend Server is Running!')
+})
+
+// Get All Projects API
+app.get('/api/projects', async (req, res) => {
+    try {
+        const result = await new sql.Request().query(`
+            SELECT
+                P.ProjectID,
+                P.ClientID,
+                P.ProjectTitle,
+                P.Description,
+                P.Budget,
+                P.Deadline,
+                P.Status,
+                S.SkillID,
+                S.SkillName
+            FROM Project P
+            LEFT JOIN ProjectRequirement PR
+                ON P.ProjectID = PR.ProjectID
+            LEFT JOIN AISkill S
+                ON PR.SkillID = S.SkillID
+            ORDER BY P.ProjectID DESC, S.SkillID
+        `)
+
+        // Group skills under each project
+        const projectsMap = new Map()
+
+        result.recordset.forEach((row) => {
+
+            if (!projectsMap.has(row.ProjectID)) {
+                projectsMap.set(row.ProjectID, {
+                    ProjectID: row.ProjectID,
+                    ClientID: row.ClientID,
+                    ProjectTitle: row.ProjectTitle,
+                    Description: row.Description,
+                    Budget: row.Budget,
+                    Deadline: row.Deadline,
+                    Status: row.Status,
+                    RequiredSkills: []
+                })
+            }
+
+            if (row.SkillID !== null) {
+                projectsMap.get(row.ProjectID).RequiredSkills.push({
+                    SkillID: row.SkillID,
+                    SkillName: row.SkillName
+                })
+            }
+        })
+
+        res.json(Array.from(projectsMap.values()))
+
+    } catch (error) {
+        console.log('Get Projects Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to get projects'
+        })
+    }
+})
+
+// AI Freelancer Recommendation API
+// Uses Skill Match (70%), Average Rating (20%) and Completed Projects (10%)
+app.get('/api/recommendations/:projectID', async (req, res) => {
+    try {
+        const projectID = Number(req.params.projectID)
+
+        if (!Number.isInteger(projectID) || projectID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Project ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ProjectID', sql.Int, projectID)
+
+        const result = await request.query(`
+            -- Count required skills
+            WITH RequiredSkills AS (
+                SELECT COUNT(DISTINCT SkillID) AS TotalRequiredSkills
+                FROM ProjectRequirement
+                WHERE ProjectID = @ProjectID
+            ),
+
+            -- Calculate matched skills for each freelancer
+            SkillMatches AS (
+                SELECT
+                    FS.FreelancerID,
+                    COUNT(DISTINCT PR.SkillID) AS MatchedSkills
+                FROM FreelancerSkill FS
+                INNER JOIN ProjectRequirement PR
+                    ON FS.SkillID = PR.SkillID
+                WHERE PR.ProjectID = @ProjectID
+                GROUP BY FS.FreelancerID
+            ),
+
+            -- Calculate freelancer ratings and completed projects
+            FreelancerStats AS (
+                SELECT
+                    F.FreelancerID,
+
+                    AVG(CAST(R.Rating AS DECIMAL(10,2)))
+                        AS AverageRating,
+
+                    COUNT(DISTINCT CASE
+                        WHEN UPPER(A.Status) = 'COMPLETED'
+                        THEN A.AssignmentID
+                    END) AS CompletedProjects
+
+                FROM Freelancer F
+                LEFT JOIN Assignment A
+                    ON F.FreelancerID = A.FreelancerID
+                LEFT JOIN Review R
+                    ON A.AssignmentID = R.AssignmentID
+                GROUP BY F.FreelancerID
+            )
+
+            SELECT
+                F.FreelancerID,
+                F.FullName,
+                F.Bio,
+
+                ISNULL(SM.MatchedSkills, 0) AS MatchedSkills,
+
+                CAST(
+                    CASE
+                        WHEN RS.TotalRequiredSkills = 0 THEN 0
+                        ELSE
+                            ISNULL(SM.MatchedSkills, 0) * 100.0
+                            / RS.TotalRequiredSkills
+                    END
+                    AS DECIMAL(5,2)
+                ) AS MatchPercentage,
+
+                CAST(ISNULL(FS.AverageRating, 0) AS DECIMAL(5,2))
+                    AS AverageRating,
+
+                FS.CompletedProjects,
+
+                -- Calculate final recommendation score
+                CAST(
+                    (
+                        CASE
+                            WHEN RS.TotalRequiredSkills = 0 THEN 0
+                            ELSE
+                                ISNULL(SM.MatchedSkills, 0) * 100.0
+                                / RS.TotalRequiredSkills
+                        END * 0.70
+                    )
+                    +
+                    (ISNULL(FS.AverageRating, 0) * 20 * 0.20)
+                    +
+                    (
+                        CASE
+                            WHEN FS.CompletedProjects >= 5 THEN 100
+                            ELSE FS.CompletedProjects * 20
+                        END * 0.10
+                    )
+                    AS DECIMAL(5,2)
+                ) AS RecommendationScore
+
+            FROM Freelancer F
+
+            CROSS JOIN RequiredSkills RS
+
+            LEFT JOIN SkillMatches SM
+                ON F.FreelancerID = SM.FreelancerID
+
+            LEFT JOIN FreelancerStats FS
+                ON F.FreelancerID = FS.FreelancerID
+
+            ORDER BY
+                RecommendationScore DESC,
+                MatchPercentage DESC,
+                CompletedProjects DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Recommendation Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to generate freelancer recommendations'
+        })
+    }
+})
+
 // Get Freelancer Profile API
 app.get('/api/freelancers/:freelancerID', async (req, res) => {
     try {
@@ -1220,6 +1411,475 @@ app.put(
 
             SELECT @@ROWCOUNT AS UpdatedRows;
         `)
+
+        // Create New Project API
+app.post('/api/projects', async (req, res) => {
+    const transaction = new sql.Transaction()
+
+    try {
+        const {
+            clientID,
+            projectTitle,
+            description,
+            budget,
+            deadline,
+            requiredSkills
+        } = req.body
+
+        if (!clientID || !projectTitle) {
+            return res.status(400).json({
+                message: 'Client ID and Project Title are required'
+            })
+        }
+
+        if (
+            !Array.isArray(requiredSkills) ||
+            requiredSkills.length === 0
+        ) {
+            return res.status(400).json({
+                message: 'Please select at least one required skill'
+            })
+        }
+
+        await transaction.begin()
+
+        const request = new sql.Request(transaction)
+
+        request.input('ClientID', sql.Int, clientID)
+        request.input('ProjectTitle', sql.VarChar(150), projectTitle)
+        request.input('Description', sql.VarChar(1000), description || null)
+        request.input('Budget', sql.Decimal(10, 2), budget || null)
+        request.input('Deadline', sql.Date, deadline || null)
+
+        const result = await request.query(`
+            INSERT INTO Project
+            (ClientID, ProjectTitle, Description, Budget, Deadline, Status)
+            OUTPUT INSERTED.ProjectID
+            VALUES
+            (@ClientID, @ProjectTitle, @Description, @Budget, @Deadline, 'OPEN')
+        `)
+
+        const projectID = result.recordset[0].ProjectID
+
+        for (const skillID of [...new Set(requiredSkills)]) {
+            const skillRequest = new sql.Request(transaction)
+
+            skillRequest.input('ProjectID', sql.Int, projectID)
+            skillRequest.input('SkillID', sql.Int, Number(skillID))
+
+            await skillRequest.query(`
+                INSERT INTO ProjectRequirement
+                (ProjectID, SkillID)
+                VALUES
+                (@ProjectID, @SkillID)
+            `)
+        }
+
+        await transaction.commit()
+
+        res.status(201).json({
+            message: 'Project created successfully!',
+            projectID
+        })
+
+    } catch (error) {
+        if (transaction._aborted !== true) {
+            try {
+                await transaction.rollback()
+            } catch (rollbackError) {
+                console.log('Rollback Error:', rollbackError.message)
+            }
+        }
+
+        console.log('Create Project Error:', error.message)
+
+        res.status(500).json({
+            message: 'Failed to create project'
+        })
+    }
+})
+
+// Submit Proposal API
+// Automatically sends notification to Client
+app.post('/api/proposals', async (req, res) => {
+    try {
+        const {
+            projectID,
+            freelancerID,
+            proposedAmount,
+            coverLetter
+        } = req.body
+
+        if (
+            !Number.isInteger(Number(projectID)) ||
+            Number(projectID) <= 0 ||
+            !Number.isInteger(Number(freelancerID)) ||
+            Number(freelancerID) <= 0 ||
+            !Number.isFinite(Number(proposedAmount)) ||
+            Number(proposedAmount) <= 0
+        ) {
+            return res.status(400).json({
+                message: 'Project ID, Freelancer ID and valid Proposed Amount are required'
+            })
+        }
+
+        const request = new sql.Request()
+
+        request.input('ProjectID', sql.Int, Number(projectID))
+        request.input('FreelancerID', sql.Int, Number(freelancerID))
+        request.input('ProposedAmount', sql.Decimal(10, 2), Number(proposedAmount))
+        request.input('CoverLetter', sql.VarChar(1000), coverLetter || null)
+
+        const result = await request.query(`
+            INSERT INTO Proposal
+            (
+                ProjectID,
+                FreelancerID,
+                ProposedAmount,
+                CoverLetter,
+                Status
+            )
+            OUTPUT INSERTED.ProposalID
+            VALUES
+            (
+                @ProjectID,
+                @FreelancerID,
+                @ProposedAmount,
+                @CoverLetter,
+                'PENDING'
+            )
+        `)
+
+        const proposalID = result.recordset[0].ProposalID
+
+        // Get Project Owner Details
+        const projectRequest = new sql.Request()
+
+        projectRequest.input(
+            'ProjectID',
+            sql.Int,
+            Number(projectID)
+        )
+
+        const projectResult = await projectRequest.query(`
+            SELECT ClientID, ProjectTitle
+            FROM Project
+            WHERE ProjectID = @ProjectID
+        `)
+
+        // Send Notification to Client
+        if (projectResult.recordset.length > 0) {
+            const project = projectResult.recordset[0]
+            const notificationRequest = new sql.Request()
+
+            notificationRequest.input('UserID', sql.Int, project.ClientID)
+            notificationRequest.input('UserType', sql.VarChar(20), 'CLIENT')
+            notificationRequest.input('Title', sql.VarChar(150), 'New Proposal Received')
+
+            notificationRequest.input(
+                'Message',
+                sql.VarChar(500),
+                `A freelancer has submitted a proposal for your project: ${project.ProjectTitle}`
+            )
+
+            await notificationRequest.query(`
+                INSERT INTO Notification
+                (UserID, UserType, Title, Message)
+                VALUES
+                (@UserID, @UserType, @Title, @Message)
+            `)
+        }
+
+        res.status(201).json({
+            message: 'Proposal submitted successfully!',
+            proposalID: proposalID
+        })
+
+    } catch (error) {
+        console.log('Submit Proposal Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to submit proposal'
+        })
+    }
+})
+
+// Get Proposals by Freelancer ID API
+app.get('/api/proposals/:freelancerID', async (req, res) => {
+    try {
+        const freelancerID = Number(req.params.freelancerID)
+
+        if (!Number.isInteger(freelancerID) || freelancerID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Freelancer ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('FreelancerID', sql.Int, freelancerID)
+
+        const result = await request.query(`
+            SELECT
+                Proposal.ProposalID,
+                Proposal.ProjectID,
+                Proposal.FreelancerID,
+                Project.ProjectTitle,
+                Proposal.ProposedAmount,
+                Proposal.CoverLetter,
+                Proposal.Status
+            FROM Proposal
+            INNER JOIN Project
+                ON Proposal.ProjectID = Project.ProjectID
+            WHERE Proposal.FreelancerID = @FreelancerID
+            ORDER BY Proposal.ProposalID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Get Proposals Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load proposals'
+        })
+    }
+})
+
+// Get Proposals Received by Client API
+app.get('/api/client-proposals/:clientID', async (req, res) => {
+    try {
+        const clientID = Number(req.params.clientID)
+
+        if (!Number.isInteger(clientID) || clientID <= 0) {
+            return res.status(400).json({
+                message: 'Invalid Client ID'
+            })
+        }
+
+        const request = new sql.Request()
+        request.input('ClientID', sql.Int, clientID)
+
+        const result = await request.query(`
+            SELECT
+                P.ProposalID,
+                P.ProjectID,
+                P.FreelancerID,
+                PR.ProjectTitle,
+                F.FullName AS FreelancerName,
+                P.ProposedAmount,
+                P.CoverLetter,
+                P.Status
+            FROM Proposal P
+            INNER JOIN Project PR
+                ON P.ProjectID = PR.ProjectID
+            INNER JOIN Freelancer F
+                ON P.FreelancerID = F.FreelancerID
+            WHERE PR.ClientID = @ClientID
+            ORDER BY P.ProposalID DESC
+        `)
+
+        res.json(result.recordset)
+
+    } catch (error) {
+        console.log('Client Proposals Error:', error.message)
+        res.status(500).json({
+            message: 'Failed to load client proposals'
+        })
+    }
+})
+
+// Accept or Reject Proposal API
+// Automatically creates Assignment when proposal is accepted
+app.put('/api/proposals/:proposalID/status', async (req, res) => {
+
+    const transaction = new sql.Transaction()
+    let transactionStarted = false
+
+    try {
+        const proposalID = Number(req.params.proposalID)
+        const { clientID, status } = req.body
+        const newStatus = String(status || '').toUpperCase()
+
+        if (
+            !Number.isInteger(proposalID) ||
+            proposalID <= 0 ||
+            !Number.isInteger(Number(clientID)) ||
+            Number(clientID) <= 0 ||
+            !['ACCEPTED', 'REJECTED'].includes(newStatus)
+        ) {
+            return res.status(400).json({
+                message: 'Invalid proposal details'
+            })
+        }
+
+        await transaction.begin(sql.ISOLATION_LEVEL.SERIALIZABLE)
+        transactionStarted = true
+
+        const request = new sql.Request(transaction)
+
+        request.input('ProposalID', sql.Int, proposalID)
+        request.input('ClientID', sql.Int, Number(clientID))
+
+        const proposalResult = await request.query(`
+            SELECT
+                P.ProposalID,
+                P.ProjectID,
+                P.FreelancerID,
+                PR.ProjectTitle
+            FROM Proposal P WITH (UPDLOCK, HOLDLOCK)
+            INNER JOIN Project PR WITH (UPDLOCK, HOLDLOCK)
+                ON P.ProjectID = PR.ProjectID
+            WHERE P.ProposalID = @ProposalID
+            AND PR.ClientID = @ClientID
+            AND UPPER(P.Status) = 'PENDING'
+        `)
+
+        if (proposalResult.recordset.length === 0) {
+            await transaction.rollback()
+            transactionStarted = false
+
+            return res.status(404).json({
+                message: 'Pending proposal not found for this client'
+            })
+        }
+
+        const proposal = proposalResult.recordset[0]
+
+        // Check existing assignment
+        if (newStatus === 'ACCEPTED') {
+            const assignmentCheck = new sql.Request(transaction)
+
+            assignmentCheck.input(
+                'ProjectID',
+                sql.Int,
+                proposal.ProjectID
+            )
+
+            const existingAssignment = await assignmentCheck.query(`
+                SELECT AssignmentID
+                FROM Assignment WITH (UPDLOCK, HOLDLOCK)
+                WHERE ProjectID = @ProjectID
+            `)
+
+            if (existingAssignment.recordset.length > 0) {
+                await transaction.rollback()
+                transactionStarted = false
+
+                return res.status(409).json({
+                    message: 'This project already has an assignment'
+                })
+            }
+        }
+
+        // Update Proposal Status
+        const updateRequest = new sql.Request(transaction)
+
+        updateRequest.input('ProposalID', sql.Int, proposalID)
+        updateRequest.input('Status', sql.VarChar(30), newStatus)
+
+        await updateRequest.query(`
+            UPDATE Proposal
+            SET Status = @Status
+            WHERE ProposalID = @ProposalID
+        `)
+
+        // Create Assignment when accepted
+        if (newStatus === 'ACCEPTED') {
+            const assignmentRequest = new sql.Request(transaction)
+
+            assignmentRequest.input(
+                'ProjectID',
+                sql.Int,
+                proposal.ProjectID
+            )
+
+            assignmentRequest.input(
+                'FreelancerID',
+                sql.Int,
+                proposal.FreelancerID
+            )
+
+            await assignmentRequest.query(`
+                INSERT INTO Assignment
+                (
+                    ProjectID,
+                    FreelancerID,
+                    AssignedDate,
+                    Status
+                )
+                VALUES
+                (
+                    @ProjectID,
+                    @FreelancerID,
+                    CAST(GETDATE() AS DATE),
+                    'IN_PROGRESS'
+                )
+            `)
+        }
+
+        // Add Freelancer Notification
+        const notificationRequest = new sql.Request(transaction)
+
+        notificationRequest.input(
+
+                        'UserID',
+            sql.Int,
+            proposal.FreelancerID
+        )
+
+        notificationRequest.input(
+            'UserType',
+            sql.VarChar(20),
+            'FREELANCER'
+        )
+
+        notificationRequest.input(
+            'Title',
+            sql.VarChar(150),
+            newStatus === 'ACCEPTED'
+                ? 'Proposal Accepted'
+                : 'Proposal Rejected'
+        )
+
+        notificationRequest.input(
+            'Message',
+            sql.VarChar(500),
+            newStatus === 'ACCEPTED'
+                ? `Your proposal for ${proposal.ProjectTitle} has been accepted.`
+                : `Your proposal for ${proposal.ProjectTitle} has been rejected.`
+        )
+
+        await notificationRequest.query(`
+            INSERT INTO Notification
+            (UserID, UserType, Title, Message)
+            VALUES
+            (@UserID, @UserType, @Title, @Message)
+        `)
+
+        // Commit Transaction
+        await transaction.commit()
+        transactionStarted = false
+
+        res.json({
+            message: newStatus === 'ACCEPTED'
+                ? 'Proposal accepted and assignment created successfully!'
+                : 'Proposal rejected successfully!'
+        })
+
+    } catch (error) {
+        console.log('Update Proposal Error:', error.message)
+
+        if (transactionStarted) {
+            try {
+                await transaction.rollback()
+            } catch (rollbackError) {
+                console.log('Rollback Error:', rollbackError.message)
+            }
+        }
+
+        res.status(500).json({
+            message: 'Failed to update proposal status'
+        })
+    }
+})
 
         if (result.recordset[0].UpdatedRows === 0) {
             return res.status(404).json({
